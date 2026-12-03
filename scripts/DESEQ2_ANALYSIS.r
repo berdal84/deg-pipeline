@@ -1,5 +1,3 @@
-#!/usr/bin/Rscript --vanilla
-
 #
 # DEG_Analysis
 # from https://nf-co.re/rnaseq/latest/docs/usage/differential_expression_analysis/de_rstudio
@@ -155,7 +153,7 @@ write.csv(normalised_counts, file = "normalised_counts.csv")
 #### Extract results table from the dds object ####
 
 resultsNames(dds) # DESeq2 function to extract the name of the contrast
-res <- results(dds, contrast=c("condition", $MUT_group, $WT_group) )
+res <- results(dds, contrast=c("condition", MUT_group, WT_group) )
 
 head(res)               # Visualise the results
 summary(res)            # Summarise the results showing the number of tested genes (genes with non-zero total read count), the genes up- and down-regulated at the selected threshold (alpha) and the number of genes excluded by the multiple testing due to a low mean count 
@@ -186,6 +184,14 @@ res$ensembl_gene_version <- id_version[, 2]
 res <- res |> filter_out(grepl("PAR_Y$", ensembl_gene_version))
 print(unique(res$ensembl_gene_version))
 head(res)
+
+# getBM fails often, so we'll save a raw version of the CSV
+write.csv(res, file = "deg-results-raw.csv") # unannotated, safe
+
+# REMOVE ME!!
+write.csv(res, file = "deg-results.csv")
+quit()
+# REMOVE ME!!
 
 # Query Ensembl API to get additionnal info about our genes
 mart <- biomaRt::useMart("ensembl")

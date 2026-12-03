@@ -3,3 +3,4 @@ work
 venv
 results
 __pycache__
+deseq2.dds.RData

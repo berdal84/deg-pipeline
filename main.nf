@@ -9,6 +9,7 @@ params {
 
 process DE_ANALYSIS {
     input:
+    script: Path
     deseq2_dds: Path
     WT_group: String
     MUT_group: String
@@ -17,19 +18,20 @@ process DE_ANALYSIS {
     record(
         results: file("deg-results.csv"),
         logs: file("deg-results.logs.txt"),
-        tables: file("*.csv"),
+        tables: files("*.csv"),
         plots: files("*.png"),
     )
 
     script:
     """
-    DE_ANALYSIS.r "${deseq2_dds}" "${WT_group}" "${MUT_group}"
+    Rscript "${script}" "${deseq2_dds}" "${WT_group}" "${MUT_group}"
     """
 }
 
 workflow {
     main:
         def ch_out = DE_ANALYSIS(
+            file("scripts/DESEQ2_ANALYSIS.r"),
             params.deseq2_dds,
             params.WT_group,
             params.MUT_group,
