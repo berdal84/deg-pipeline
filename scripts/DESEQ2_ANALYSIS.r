@@ -4,28 +4,60 @@
 # Edited by Berenger Dalle-Cort, berenger@42borgata.com
 #
 
-args <- commandArgs(trailingOnly = TRUE)
-
-# Check if arguments were supplied
-if (length(args) != 3 ) {
-  print("<command> <path/to/deseq2.dds.rdata> <WT_group> <WT_group>")
-  stop("3 arguments must be supplied.", call. = FALSE)
-}
-
-# Access arguments by position (all values arrive as strings)
-deseq2_path <- args[1]
-WT_group <- args[2]
-MUT_group <- args[3]
-
-print(paste("deseq2_path: ", deseq2_path, ", WT_group: ", WT_group, ", MUT_group: ", MUT_group))
-
 #### Setup logs output ####
 # Send all outputs to a file for follow-up
-sink(file = "deg-results.logs.txt")
+sink(file = "logs.txt")
 
-#### Constants ####
-PADJ_LIMIT             <- 0.05 # to trim data
-LOG2_FOLD_CHANGE_LIMIT <- 1.0  # to trim data
+# Get command line arguments
+args <- commandArgs(trailingOnly = TRUE)
+
+# Build a named list from --key value pairs
+parse_args <- function(args) {
+  if (length(args) %% 2 != 0) {
+    stop("Arguments must come in '--name value' pairs.", call. = FALSE)
+  }
+  keys   <- sub("^--", "", args[seq(1, length(args), 2)])
+  values <- args[seq(2, length(args), 2)]
+  stats::setNames(as.list(values), keys)
+}
+
+argv <- parse_args(args)
+
+usage <- paste(
+  "Usage: Rscript DESEQ2_ANALYSIS.r\n",
+  "   --deseq2_dds <path/to/deseq2.dds.RData>\n",
+  "   --WT_group <control>\n",
+  "   --MUT_group <treatment>\n",
+  "   --annotation_GTF <path/to/annotation.gtf>\n",
+  "   [--padj <0.05>]\n",
+  "   [--log2FC <1.0>]\n"
+)
+
+required <- c("deseq2_dds", "WT_group", "MUT_group", "annotation_GTF")
+missing  <- required[!required %in% names(argv)]
+if (length(missing) > 0) {
+  warning("Missing required arguments: ", paste(missing, collapse = ", "), "\n")
+  message(usage)
+  stop("Missing argument(s), see messages above.", call. = FALSE)
+}
+
+deseq2_dds     <- argv$deseq2_dds
+WT_group       <- argv$WT_group
+MUT_group      <- argv$MUT_group
+annotation_GTF <- argv$annotation_GTF
+
+padj   <- if (!is.null(argv$padj))    as.numeric(argv$padj)    else 0.05
+log2FC <- if (!is.null(argv$log2FC))  as.numeric(argv$log2FC)  else 1.0
+
+print(paste(
+   "deseq2_dds:"      , deseq2_dds,
+  ", annotation_GTF:" , annotation_GTF,
+  ", WT_group:"       , WT_group,
+  ", MUT_group:"      , MUT_group,
+  ", padj:"           , padj,
+  ", log2FC:"         , log2FC
+))
+
 
 #### Loading libraries ####
 
@@ -47,7 +79,7 @@ library("biomaRt" )            # To append gene name column (using ensembl IDs)
 
 #### Import the dds obtained from nfcore/rnaseq ####
 
-load(deseq2_path)
+load(deseq2_dds)
 
 #### dds inspection ####
  
@@ -106,7 +138,7 @@ rld <- rlog(dds, blind = TRUE)
  
 pca_plot <- plotPCA(rld, intgroup = "condition")
 ggsave(
-  "PCA_plot.png",
+  "PCA-plot.png",
   plot = pca_plot, width = 6, height = 5, dpi = 300) # Save the plot
 
 #### Plot sample to sample distance (hierarchical clustering) ####
@@ -134,7 +166,7 @@ clustering_plot <- pheatmap(sampleDistMatrix,
                             col = colors,
                             fontsize_col = 8,
                             fontsize_row = 8) # Create the heatmap
-ggsave("clustering_plot.png", plot = clustering_plot, width = 6, height = 5, dpi = 300) # Save the plot
+ggsave("clustering-plot.png", plot = clustering_plot, width = 6, height = 5, dpi = 300) # Save the plot
 
 #### Inspect the normalised counts ####
  
@@ -148,7 +180,7 @@ head(counts(dds))
 normalised_counts <- as_tibble(counts(dds, normalized = TRUE)) # Convert the normalised counts from the DESeq2 object to a tibble
 normalised_counts$gene <- rownames(counts(dds)) # Add a column for gene names to the normalised counts tibble
 
-write.csv(normalised_counts, file = "normalised_counts.csv")
+write.csv(normalised_counts, file = "normalised-counts.csv")
 
 #### Extract results table from the dds object ####
 
@@ -164,57 +196,47 @@ res <- as_tibble(res)
 
 #### Add extra columns from ensembl (name/symbol, description, etc.) ####
 
-# Note: emsembl.org is VERY often unavailable.
-#       It might be insteresting to extract info from the same GTF that was used
-#       to perform the rnaseq.
-# gtf <- read.table('gencode.v39.annotation.gtf', header = FALSE, sep = '\t')
-# head(gtf)
 
-# Extract gene_id from gene_id_version
-# Our data has id starting with ENSGXXXXX.VERSION with G
-# for gene (vs ENSTXXX with T for transcript)
+# Split ensembl_gene_id_version to get id and version in seperate cols
 id_version <- str_split_fixed(res$ensembl_gene_id_version, "[.]", 2)
 head(id_version)
 res$ensembl_gene_id <- id_version[, 1] # one-based indexed
 res$ensembl_gene_version <- id_version[, 2]
 
-# filter out when version ends with PAR_Y
+# Filter out when version ends with PAR_Y
 # We don't need those genes, out samples are female
 # (see discussion https://www.biostars.org/p/398174/)
 res <- res |> filter_out(grepl("PAR_Y$", ensembl_gene_version))
 print(unique(res$ensembl_gene_version))
 head(res)
 
-# getBM fails often, so we'll save a raw version of the CSV
-write.csv(res, file = "deg-results-raw.csv") # unannotated, safe
+# In case the following code fails, we save an intermediate result
+write.csv(res, file = "deg-results-unannotated.csv") # unannotated
 
-# REMOVE ME!!
-write.csv(res, file = "deg-results.csv")
-quit()
-# REMOVE ME!!
-
-# Query Ensembl API to get additionnal info about our genes
-mart <- biomaRt::useMart("ensembl")
-biomaRt::listDatasets(mart)
-mart <- biomaRt::useMart("ensembl", dataset = "hsapiens_gene_ensembl")
-
-mart_res <- biomaRt::getBM(
-  attributes = c(
-    "ensembl_gene_id",
-    "external_gene_name", # use listAttributes(mart) to know possible values
-    "description",
-    "gene_biotype"
-  ),
-  values  = res$ensembl_gene_id,
-  mart = mart
+# Retreive gene info from the GTF ---------------------------------------------------------------------------------------------------
+gtf <- read.delim(
+  annotation_GTF,
+  header = FALSE,
+  comment.char = "#"
 )
+gtf <- gtf[gtf$V3 == "gene", ] # Keep only "gene" feature rows
+attrs <- gtf$V9 # Attributes look like: gene_id "ENSG00000223972.5"; gene_name "DDX11L1"; gene_biotype "transcribed_unprocessed_pseudogene"; ...
+extract_attr <- function(x, key) {
+  sub(paste0('.*?', key, ' "([^"]*)".*'), "\\1", x)
+}
+annotations <- tibble(
+  ensembl_gene_id    = str_remove(extract_attr(attrs, "gene_id"), "\\.\\d+$"),
+  external_gene_name = extract_attr(attrs, "gene_name"),
+  gene_biotype       = extract_attr(attrs, "gene_biotype"),
+  description        = extract_attr(attrs, "description")
+) |>
+  distinct(ensembl_gene_id, .keep_all = TRUE)
 
-head(mart_res)
+# Merge annotations
+res <- left_join(res, annotations, by = "ensembl_gene_id")
 
-# Merge data from Ensembl
-res <- left_join(res, mart_res, by = "ensembl_gene_id")
 
-# Give alias to large column names
+# Give alias to large column names  ---------------------------------------------------------------------------------
 res <- res |>
   rename(
     "ensembl_gene_id"     = "id",
@@ -228,6 +250,6 @@ res <-  res |>
         relocate(name) |>
         relocate(biotype, .after = name)
 
-# Write CSV file
+# Write CSV file  ---------------------------------------------------------------------------------------------------
 head(res)
-write.csv(res, file = "deg_results.csv")
+write.csv(res, file = "deg-results.csv")
