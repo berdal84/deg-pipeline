@@ -211,45 +211,46 @@ print(unique(res$ensembl_gene_version))
 head(res)
 
 # In case the following code fails, we save an intermediate result
-write.csv(res, file = "deg-results-unannotated.csv") # unannotated
+write.csv(res, file = "deg-results-unannotated.csv", row.names = FALSE )
 
 # Retreive gene info from the GTF ---------------------------------------------------------------------------------------------------
+# 1 row sample:
+# chr1	HAVANA	gene	11869	14409	.	+	.	gene_id "ENSG00000223972.5"; gene_type "transcribed_unprocessed_pseudogene"; gene_name "DDX11L1"; level 2; hgnc_id "HGNC:37102"; havana_gene "OTTHUMG00000000961.2";
+
 gtf <- read.delim(
   annotation_GTF,
   header = FALSE,
-  comment.char = "#"
+  comment.char = "#",
+  quote = ""
 )
+
 gtf <- gtf[gtf$V3 == "gene", ] # Keep only "gene" feature rows
-attrs <- gtf$V9 # Attributes look like: gene_id "ENSG00000223972.5"; gene_name "DDX11L1"; gene_biotype "transcribed_unprocessed_pseudogene"; ...
+dput(gtf$V9[1])
+
 extract_attr <- function(x, key) {
-  sub(paste0('.*?', key, ' "([^"]*)".*'), "\\1", x)
+  matches <- stringr::str_match(
+    x,
+    paste0(key, ' "([^"]*)"')
+  )
+  matches[, 2]
 }
+
 annotations <- tibble(
-  ensembl_gene_id    = str_remove(extract_attr(attrs, "gene_id"), "\\.\\d+$"),
-  external_gene_name = extract_attr(attrs, "gene_name"),
-  gene_biotype       = extract_attr(attrs, "gene_biotype"),
-  description        = extract_attr(attrs, "description")
+  ensembl_gene_id_version =  extract_attr(gtf$V9, "gene_id"),
+  name                    = extract_attr(gtf$V9, "gene_name"),
+  biotype                 = extract_attr(gtf$V9, "gene_type")
 ) |>
-  distinct(ensembl_gene_id, .keep_all = TRUE)
+  distinct(ensembl_gene_id_version, .keep_all = TRUE)
+head(annotations)
 
 # Merge annotations
-res <- left_join(res, annotations, by = "ensembl_gene_id")
-
-
-# Give alias to large column names  ---------------------------------------------------------------------------------
-res <- res |>
-  rename(
-    "ensembl_gene_id"     = "id",
-    "ensembl_gene_version" = "version",
-    "external_gene_name"  = "name",
-    "gene_biotype"        = "biotype"
-  )
+res <- left_join(res, annotations, by = "ensembl_gene_id_version")
 
 # Move name and biotype as first columns
-res <-  res |>
-        relocate(name) |>
-        relocate(biotype, .after = name)
+res <- res |>
+  relocate(name) |>
+  relocate(biotype, .after = name)
 
 # Write CSV file  ---------------------------------------------------------------------------------------------------
 head(res)
-write.csv(res, file = "deg-results.csv")
+write.csv(res, file = "deg-results.csv", row.names = FALSE )
