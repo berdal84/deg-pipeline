@@ -1,3 +1,5 @@
+#!/usr/bin/env Rscript
+
 #
 # DEG_Analysis
 # from https://nf-co.re/rnaseq/latest/docs/usage/differential_expression_analysis/de_rstudio
@@ -24,7 +26,7 @@ parse_args <- function(args) {
 argv <- parse_args(args)
 
 usage <- paste(
-  "Usage: Rscript DESEQ2_ANALYSIS.r\n",
+  "Usage: DESEQ2_ANALYSIS.r\n",
   "   --deseq2_dds <path/to/deseq2.dds.RData>\n",
   "   --WT_group <control>\n",
   "   --MUT_group <treatment>\n",

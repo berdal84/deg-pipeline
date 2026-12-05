@@ -17,7 +17,6 @@ params {
 
 process DEG_ANALYSIS {
     input:
-    script: Path
     deseq2_dds: Path
     annotation_GTF: Path
 
@@ -31,7 +30,7 @@ process DEG_ANALYSIS {
 
     script:
     """
-    Rscript "${script}" \
+    DESEQ2_ANALYSIS.r \
         --deseq2_dds "${deseq2_dds}" \
         --WT_group "${params.WT_group}" \
         --MUT_group "${params.MUT_group}" \
@@ -44,16 +43,15 @@ process DEG_ANALYSIS {
 workflow {
     main:
         def ch_out = DEG_ANALYSIS(
-            file("scripts/DESEQ2_ANALYSIS.r"),
             params.deseq2_dds,
             params.annotation_GTF
         )
         
     publish:
         results = ch_out.map{ it ->it.results }
-        tables = ch_out.map{ it ->it.tables }
-        plots = ch_out.map{ it ->it.plots }
-        logs = ch_out.map{ it ->it.logs }
+        tables  = ch_out.map{ it ->it.tables }
+        plots   = ch_out.map{ it ->it.plots }
+        logs    = ch_out.map{ it ->it.logs }
 }
 
 output {
